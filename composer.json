@@ -1,6 +1,6 @@
 {
     "name": "revaycolizer/data-display",
-    "description": "The DataDisplay class is a dynamic PHP data table renderer built with Sweet Alert and Bootstrap. It supports adding, editing, deleting, searching, joining tables, and pagination — all from a fluent interface.",
+    "description": "CRUD tables for PHP: list, search, add, edit and delete with Bootstrap modals, from Doctrine or plain classes.",
     "type": "library",
     "version": "1.0.7",
     "license": "MIT",

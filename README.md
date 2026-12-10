@@ -1,1526 +1,271 @@
-### 📊 DataDisplay Component
+# DataDisplay
 
-The DataDisplay class is a dynamic PHP data table renderer built with Sweet Alert and Bootstrap. It supports adding,
-editing, deleting, searching, joining tables, and pagination — all from a fluent interface.
+A PHP class that renders a full CRUD table from a few chained calls: list, search, add, edit, view and delete, with Bootstrap modals and SweetAlert confirmations. I wrote it because I kept rebuilding the same admin table on every PHP project and wanted to describe it once instead.
 
-### ✨ Features
+It reads data either through Doctrine ORM or through a plain PHP class that returns rows.
 
-🗃 Dynamic table rendering with Bootstrap
+## Requirements
 
-🔍 Searchable columns with support for input/select types
+- PHP 8.1+ (the options are enums)
+- `phpoffice/phpspreadsheet` (installed with the package, used for Excel import)
+- Doctrine ORM, if you use the Doctrine data source
+- Bootstrap 5 or 3, SweetAlert 2 or 1, and jQuery DataTables loaded on the page
 
-### 🔐 CRUD Operations With Permissions
+## Install
 
-### 🔄 Editable records with modals
+The repository is private, so add it as a VCS repository:
 
-### ➕ Add new records using modals
-
-### ❌ Delete functionality with confirmation
-
-### 🔗 Supports JOINs
-
-### 📑 Pagination support
-
-### 🔐 CSRF protection
-
-### Instantiate the Component Using Doctrine For Data Fetching
-
-```php
-use Revaycolizer\Crud\DataDisplay;
-
-$dataTable = DataDisplay::create($entityManager, User::class);
-```
-
-### Instantiate the Component Using Classes For Data fetching
-
-```php
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-```
-
-### Provide The Method Which Will be Used in Fetching Data When Using Classes
-
-```php
-$dataDisplay
-   ->setClassFetchDataFunction("all")
-```
-
-### Provide The Method With It's Parameters Which Will be Used in Fetching Data When Using Classes
-
-```php
-$dataDisplay->setClassFetchDataFunction("all:param1,param2")
-```
-
-### DataDisplay Modes
-
-## Mode 1: Default
-
-By Default the mode is Default There is no Need to Set Mode
-
-```php
-->setMode(DataDisplayModes::DEFAULT)
-```
-
-## Mode 2: Report
-
-If mode is set to report it will remove the CRUD Buttons(Add,Edit & Delete)
-
-```php
- ->setMode(DataDisplayModes::REPORT)
-```
-
-### Action Button Modes
-
-# Default
-
-```php 
-  ->setActionsButtonMode(ActionsButtonMode::DEFAULT)
-```
-
-# Dropdown
-
-```php 
-  ->setActionsButtonMode(ActionsButtonMode::DROPDOWN)
-```
-
-### 🔧 Configuration
-
-Set Columns to Add
-
-```php
-$dataTable->columnToBeAdded([
-    'username' => ['type' => 'input', 'input_type' => 'text', 'label' => 'Username'],
-    'role' => ['type' => 'select', 'label' => 'Role', 'options' => $roles, 'value_field' => 'id', 'label_field' => 'name']
-]);
-```
-
-Set Columns to Edit
-
-```php
-$dataTable->columnsToBeEdited([
-    'username' => ['type' => 'input', 'input_type' => 'text'],
-    'role' => ['type' => 'select', 'options' => $roles, 'value_field' => 'id', 'label_field' => 'name']
-]);
-```
-
-## Set Add Permission
-
-It takes a boolean value
-
-```php
-$dataTable->setAddPermission(true);
-```
-
-## Set Actions Button(Add,Edit,Delete)
-
-By default All Buttons are enabled
-
-```php
-use App\Types\Buttons;
-
-$dataTable->setButtonsViewable([Buttons::VIEW,Buttons::EDIT]);
-```
-## Add Action using Input
-```php
-$dataTable->setAddAction("Yooo")
-```
-
-## Edit Action Using Input
-```php
-$dataTable->setEditAction("Yooo")
-```
-
-## Delete Action
-```php
-$dataTable->setDeleteAction("Yooo")
-```
-
-## SweetAlert Delete Title
-
-```php
-$dataTable->setDeleteTitle("Delete")
-```
-
-## SweetAlert Delete Message
-
-```php
- ->setDeleteMessage("Are you sure you want to delete this item?")
-```
-
-## Set BootStrap Version
-
-By Default It uses BootStrap 5
-
-```php
-use App\Types\Buttons;
-
-$dataTable->setBootStrapVersion(BootStrap::V3)
-```
-
-## Set SweetAlert Vision
-
-By default it Uses SweetAlert 2
-
-```php
-use App\Types\SweetAlert;
-
- $dataTable->setSweetAlertVersion(SweetAlert::V2)
-```
-
-## For those Getting DataTable Initialization Error
-```php
-$dataTable->setDelayDataTable(true)
-```
-
-## set Datatable Buttons
-
-```php
-$dataTable->setDataTableButtons([
-    'copy' => true,
-    'csv' => ['title' => 'Exported CSV'],
-    'excel' => ['title' => 'Excel Export'],
-    'pdf' => [
-        'title' => 'PDF Export',
-        'orientation' => 'landscape',
-        'pageSize' => 'A4',
+```json
+{
+    "repositories": [
+        { "type": "vcs", "url": "git@github.com:Revaycolizer/data-display.git" }
     ],
-    'print' => ['title' => 'Printable View'],
-    'colvis' => ['text' => 'Toggle Columns'],
+    "require": {
+        "revaycolizer/data-display": "^1.0"
+    }
+}
+```
+
+## Quick start
+
+```php
+use Revaycolizer\DataDisplay\DataDisplay;
+
+$table = DataDisplay::create($entityManager, User::class);
+
+$table
+    ->valuesToSelect(['e.id', 'e.name', 'e.email'])
+    ->columnToBeAdded(['name', 'email'])
+    ->columnsToBeEdited(['name', 'email'])
+    ->setAddPermission(true);
+
+$table->handleRequest($_POST ?? []);          // add / edit / delete submissions
+$table->renderDataTable($_GET['page'] ?? 1);  // prints the table and its modals
+```
+
+Call `handleRequest()` before `renderDataTable()` so the table already shows the change.
+
+In Doctrine queries the main entity is aliased as `e`, so selects and conditions use `e.column`.
+
+## Data sources
+
+Doctrine is the default:
+
+```php
+$table = DataDisplay::create($entityManager, Product::class);
+```
+
+With a plain class, it calls the static method `all()` unless you name another one. Arguments go after a colon:
+
+```php
+use App\Types\DataSourceType;
+
+$table = DataDisplay::create(null, Category::class, DataSourceType::CLASSES)
+    ->setClassFetchDataFunction('active:2024,10');   // Category::active('2024', '10')
+```
+
+## Columns
+
+`columnToBeAdded()` and `columnsToBeEdited()` take plain column names (shown as text inputs, label made from the name) or a config per column:
+
+```php
+$table->columnToBeAdded([
+    'name'        => ['type' => 'input', 'input_type' => 'text', 'label' => 'Product name', 'required' => true],
+    'price'       => ['type' => 'input', 'input_type' => 'number', 'step' => '0.01', 'min' => 0, 'label' => 'Price ($)'],
+    'notes'       => ['type' => 'text-area', 'rows' => 3, 'label' => 'Notes'],
+    'category_id' => [
+        'type'        => 'select',
+        'label'       => 'Category',
+        'options'     => $categories,   // array of rows
+        'value_field' => 'id',
+        'label_field' => 'name',
+    ],
 ]);
 ```
 
-## Select Fields and JOINs
+Choosing what the table shows:
 
 ```php
-$dataTable->valuesToSelect([
-    'e.id',
-    'e.username',
-    'r.name AS role_name'
-])->tablesToJoin([
-    ['table' => 'e.role', 'alias' => 'r', 'on' => 'e.role = r.id']
+$table
+    ->valuesToSelect(['e.id', 'e.name', 'e.price', 'c.name AS category_name'])
+    ->valuesToRender(['name', 'price', 'category_name']);   // falls back to valuesToSelect
+```
+
+## Joins
+
+```php
+$table->tablesToJoin([
+    ['table' => Category::class, 'alias' => 'c', 'on' => 'e.category_id = c.id'],
 ]);
 ```
 
-## Values to Render
+These are left joins.
 
-If there are no Values to Render, it uses the Values to Select as a Fallback to render the items
+## Search
 
-```php
- ->valuesToRender([
-        "name",
-        "price",
-        "category_name"
-    ])
-```
-
-### Edit Button Conditions
-
-You can decide to not specify the group operator which by default it will use AND operator as a fallback
+Each searchable column gets a field above the table. `operator` is `=` by default, or `LIKE`, or `BETWEEN` (the value is sent as `start,end`). `table` is the alias and defaults to `e`.
 
 ```php
-    ->setEditButtonConditions([
-        'conditions' => [
-            ['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-            ['field' => 'price', 'operator' => '=', 'value' => '566'],
-        ],
-    ])
-```
-
-## Specifying Group Operator
-
-```php
-    ->setEditButtonConditions([
-        'conditions' => [
-            ['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-            ['field' => 'price', 'operator' => '=', 'value' => '566'],
-        ],
-        'group_operator' => 'OR',
-    ])
-```
-
-### How to Set Conditions:
-
-## Case 1: Simple OR condition (Conditions connected by OR):
-
-```php
-
-->setEditButtonConditions([
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'OR',
-])
-```
-
-This will return true if either name is equal to 'rrrooo' OR price is equal to 566.
-
-## Case 2: Simple AND condition (Conditions connected by AND):
-
-```php
-->setEditButtonConditions([
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'AND',
-])
-```
-
-This will return true if both name is equal to 'rrrooo' AND price is equal to 566.
-
-## Case 3: Mixed AND and OR (More complex logic with groups):
-
-```php
-->setEditButtonConditions([
-'groups' => [
-[
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'AND', // Conditions within this group are ANDed
-],
-[
-'conditions' => [
-['field' => 'stock', 'operator' => '>', 'value' => '100'],
-['field' => 'category', 'operator' => '=', 'value' => 'Electronics'],
-],
-'group_operator' => 'OR', // Conditions within this group are ORed
-],
-],
-'group_operator' => 'AND', // Groups themselves are ANDed together
-])
-```
-
-This will evaluate like:
-
-(name = 'rrrooo' AND price = '566')
-
-OR
-
-(stock > 100 OR category = 'Electronics')
-
-The overall result will be true if either the AND group (name and price) is true AND the OR group (stock or category) is
-true.
-
-### Edit Callback Function
-
-Instead of using setEditButtonCondition You can opt to use setEditButtonConditionCallback to provide your own callback
-
-```php
-   ->setEditButtonConditionCallback(function ($row) {
-        return $row['price'] > 500;
-    })
-```
-
-### Delete Button Conditions
-
-You can decide to not specify the group operator which by default it will use AND operator as a fallback
-
-```php
-    ->setDeleteButtonConditions([
-        'conditions' => [
-            ['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-            ['field' => 'price', 'operator' => '=', 'value' => '566'],
-        ],
-    ])
-```
-
-## Specifying Group Operator
-
-```php
-    ->setDeleteButtonConditions([
-        'conditions' => [
-            ['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-            ['field' => 'price', 'operator' => '=', 'value' => '566'],
-        ],
-        'group_operator' => 'OR',
-    ])
-```
-
-### How to Set Conditions:
-
-## Case 1: Simple OR condition (Conditions connected by OR):
-
-```php
-
-->setDeleteButtonConditions([
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'OR',
-])
-```
-
-This will return true if either name is equal to 'rrrooo' OR price is equal to 566.
-
-## Case 2: Simple AND condition (Conditions connected by AND):
-
-```php
-->setDeleteButtonConditions([
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'AND',
-])
-```
-
-This will return true if both name is equal to 'rrrooo' AND price is equal to 566.
-
-## Case 3: Mixed AND and OR (More complex logic with groups):
-
-```php
-->setDeleteButtonConditions([
-'groups' => [
-[
-'conditions' => [
-['field' => 'name', 'operator' => '=', 'value' => 'rrrooo'],
-['field' => 'price', 'operator' => '=', 'value' => '566'],
-],
-'group_operator' => 'AND', // Conditions within this group are ANDed
-],
-[
-'conditions' => [
-['field' => 'stock', 'operator' => '>', 'value' => '100'],
-['field' => 'category', 'operator' => '=', 'value' => 'Electronics'],
-],
-'group_operator' => 'OR', // Conditions within this group are ORed
-],
-],
-'group_operator' => 'AND', // Groups themselves are ANDed together
-])
-```
-
-This will evaluate like:
-
-(name = 'rrrooo' AND price = '566')
-
-OR
-
-(stock > 100 OR category = 'Electronics')
-
-The overall result will be true if either the AND group (name and price) is true AND the OR group (stock or category) is
-true.
-
-### Delete Callback Function
-
-Instead of using setEditButtonCondition You can opt to use setEditButtonConditionCallback to provide your own callback
-
-```php
-   ->setDeleteButtonConditionCallback(function ($row) {
-        return $row['price'] > 500;
-    })
-```
-
-### File Import and Template using Form Action
-Import DownloadLabel and Import TemplateName are Optional
-```php 
-    ->setImportDownloadLabel("Download Template")
-    ->setImportTemplateName("staff.xlsx")
-    ->setImportColumns(
-        [
-            ['name' => 'Name', 'type' => 'string', 'required' => true],
-            ['name' => 'Email', 'type' => 'string', 'required' => true],
-            ['name' => 'Age', 'type' => 'integer', 'required' => false],
-            ['name' => 'Date of Birth', 'type' => 'date', 'required' => false],
-        ]
-    )
-    ->setCustomImportAction("/test")
-```
-
-### File Import and Template using Input Action
-Import DownloadLabel and Import TemplateName are Optional
-```php 
-    ->setImportDownloadLabel("Download Template")
-    ->setImportTemplateName("staff.xlsx")
-    ->setImportColumns(
-        [
-            ['name' => 'Name', 'type' => 'string', 'required' => true],
-            ['name' => 'Email', 'type' => 'string', 'required' => true],
-            ['name' => 'Age', 'type' => 'integer', 'required' => false],
-            ['name' => 'Date of Birth', 'type' => 'date', 'required' => false],
-        ]
-    )
-    ->setImportAction("ImportStaff")
-```
-
-## Custom Add Form
-
-```php
-->setCustomAddFormRenderer(function () {
-        echo '<div class="mb-3"><label>Custom Field</label><input name="name" class="form-control" /></div>';
-    })
-```
-
-### Custom Add Form Header/Title
-
-```php
-->setCustomAddFormHeader("Add New Category")
-```
-
-### Custom Edit Form
-
-THe id Of Inputs Should have the datatable id passed
-eg dataTable_editModalprice
-
-Where dataTable is the id of datatable
-
-```php
-->setCustomEditFormRenderer(function () {
-    echo '<div class="mb-3"><label>Custom Field</label><input id="dataTable_editModalprice" name="name" class="form-control" /></div>';
-})
-```
-
-### Custom Edit Form With Select
-
-```php
-->setCustomEditFormRenderer(function () use ($categories) {
-    echo '<div class="mb-3">
-        <label for="dataTable_editModalname">Product Name</label>
-        <input id="dataTable_editModalname" name="name" class="form-control" />
-      </div>';
-
-    echo '<div class="mb-3">
-        <label for="dataTable_editModalprice">Price ($)</label>
-        <input id="dataTable_editModalprice" name="price"  class="form-control" />
-      </div>';
-
-    echo '<div class="mb-3">
-        <label for="dataTable_editModalcategory_id">Category</label>
-        <select id="dataTable_editModalcategory_id" name="category_id" class="form-control">
-            <option value="">-- Select Category --</option>';
-    foreach ($categories as $cat) {
-        echo '<option value="' . htmlspecialchars($cat['id']) . '">' . htmlspecialchars($cat['name']) . '</option>';
-    }
-    echo '  </select>
-      </div>';
-})
-```
-
-### Custom Edit Form Header/Title
-
-```php
-->setCustomEditFormHeader("Edit Category")
-```
-
-### Dialog Size
-
-## Add Dialog Size
-
-```php
-->setAddDialogSize(DialogSizes::LARGE)
-```
-
-## Edit Dialog Size
-
-```php
-->setEditDialogSize(DialogSizes::LARGE)
-```
-
-## Actions button Mode
-
-# DropDown
-
-```php 
- ->setActionsButtonMode(ActionsButtonMode::DROPDOWN)
-```
-
-# Default
-
-```php
-->setActionsButtonMode(ActionsButtonMode::DEFAULT)
-```
-
-## View Source Modes
-
-# Link
-
-```php 
-->setViewSource(ViewSource::LINK)
-```
-
-# Modal
-
-```php 
-->setViewSource(ViewSource::MODAL)
-```
-
-## Custom View Form Header
-
-```php 
- ->setCustomViewFormHeader("Image")
-```
-
-## Values To Show On View Modal
-
-```php 
-  ->setValuesToShowonModal([ "name" => [
-        "type" => "input",
-        "input_type" => "text",
-        "label" => "Name",
-    ],])
-```
-
-## View Dialog Size
-
-```php
-->setViewDialogSize(DialogSizes::LARGE)
-```
-
-## Enable Search
-
-```php
-$dataTable->searchable([
-    'e.username' => ['type' => 'input', 'label' => 'Username', 'column' => 'username'],
-    'r.id' => ['type' => 'select', 'label' => 'Role', 'column' => 'id', 'options' => $roles, 'value_field' => 'id', 'label_field' => 'name']
+$table->searchable([
+    'e.name' => ['type' => 'input', 'label' => 'Name', 'column' => 'name', 'operator' => 'LIKE'],
+    'c.id'   => [
+        'type' => 'select', 'label' => 'Category', 'column' => 'id', 'table' => 'c',
+        'options' => $categories, 'value_field' => 'id', 'label_field' => 'name',
+    ],
 ]);
 ```
 
-## Custom Columns Before Actions Columns
+## Pagination
 
 ```php
- ->addColumnBeforeActions('Status Icon', fn($row) => $row['active'] ? '🟢' : '🔴')
+$table->enablePagination(10);   // rows per page
 ```
 
-## Custom Columns Before Actions Columns Without Being Escaped
+## Buttons and modes
 
 ```php
-->addColumnBeforeActions('Role', fn($row) => "<b>{$row['role']}</b>", raw: true)
+use App\Types\Buttons;
+use App\Types\ActionsButtonMode;
+use App\Types\DataDisplayModes;
+use App\Types\ViewSource;
+
+$table
+    ->setButtonsViewable([Buttons::VIEW, Buttons::EDIT])     // default: all four
+    ->setActionsButtonMode(ActionsButtonMode::DROPDOWN)      // or DEFAULT for inline buttons
+    ->setViewSource(ViewSource::MODAL)                       // or LINK
+    ->setAddButtonLabel('New product');
+
+// ViewSource::LINK opens setViewLink() + the row id, e.g. /products/view?id=12
+$table->setViewSource(ViewSource::LINK)->setViewLink('/products/view?id=');
+
+// Read-only table: no add, edit or delete buttons
+$report = DataDisplay::create($entityManager, Order::class)
+    ->setMode(DataDisplayModes::REPORT);
 ```
 
-## Custom Columns Before Actions Columns With Callback Visibility
+DataTables export buttons:
 
 ```php
-->addColumnBeforeActions(
-    'Secret',
-    fn($row) => '🔒 Secret!',
-    raw: true,
-    visibleWhen: fn($row) => $row['price'] > 1 && $row['name']==='RRR'
-)
+$table->setDataTableButtons([
+    'copy'   => true,
+    'csv'    => true,
+    'excel'  => ['title' => 'Products'],
+    'pdf'    => ['title' => 'Products', 'orientation' => 'landscape', 'pageSize' => 'A4'],
+    'print'  => true,
+    'colvis' => ['text' => 'Columns'],
+]);
 ```
 
-## Custom Columns Before Actions Columns With Boolean Visibility
+If DataTables runs before the table is on the page, call `setDelayDataTable(true)`.
+
+## Edit and delete only on some rows
+
+The button shows only on rows that match. Comparisons are `=`, `!=`, `>` and `<`, and `group_operator` defaults to `AND`.
 
 ```php
-->addColumnAfterActions(
-    'Secret Info',
-    fn($row) => '🔒 Secret!',
-    raw: true,
-    visibleWhen: fn($row) => true
-)
+$table->setDeleteButtonConditions([
+    'conditions' => [
+        ['field' => 'status', 'operator' => '=', 'value' => 'draft'],
+        ['field' => 'total',  'operator' => '<', 'value' => 1000],
+    ],
+    'group_operator' => 'OR',
+]);
 ```
 
-## Custom Columns After Actions Columns
+With groups, each group is checked on its own and the results are combined with the top-level operator. This reads `(status = draft AND total < 1000) OR (owner_id = 7)`:
 
 ```php
- ->addColumnAfterActions('Status Icon', fn($row) => $row['active'] ? '🟢' : '🔴')
+$table->setEditButtonConditions([
+    'groups' => [
+        ['conditions' => [
+            ['field' => 'status', 'operator' => '=', 'value' => 'draft'],
+            ['field' => 'total',  'operator' => '<', 'value' => 1000],
+        ]],
+        ['conditions' => [
+            ['field' => 'owner_id', 'operator' => '=', 'value' => 7],
+        ]],
+    ],
+    'group_operator' => 'OR',
+]);
 ```
 
-## Custom Columns After Actions Columns Without Being Escaped
+Anything more complicated, use a callback:
 
 ```php
-->addColumnAfterActions('Role', fn($row) => "<b>{$row['role']}</b>", raw: true)
+$table->setEditButtonConditionCallback(fn ($row) => $row['owner_id'] === $currentUserId);
+$table->setDeleteButtonConditionCallback(fn ($row) => $row['total'] == 0);
 ```
 
-## Custom Columns After Actions Columns With Callback Visibility
+## Extra columns and row transforms
 
 ```php
-->addColumnAfterActions(
-    'Secret',
-    fn($row) => '🔒 Secret!',
-    raw: true,
-    visibleWhen: fn($row) => $row['price'] > 1 && $row['name']==='RRR'
-)
-```
-
-## Custom Columns After Actions Columns With Boolean Visibility
-
-```php
-->addColumnAfterActions(
-    'Secret Info',
-    fn($row) => '🔒 Secret!',
-    raw: true,
-    visibleWhen: fn($row) => true
-)
-```
-
-## Data Transformation
-
-```php
-->setRowDataTransformer(function($row) {
-    if (!empty($row['id'])) {
-        $row['name'] = strtoupper($row['name']);
-        $row['role'] = strtoupper($row['name']);
-    }
-
-    if($row['price']>600){
-        $row['active'] =true;
-    }
-    $row['total_price'] = $row['price'] +1;
-    return $row;
-})
-```
-
-## Enable Pagination
-
-```php
-$dataTable->enablePagination(10, ['username', 'role']);
-```
-
-## 🖥 Rendering the Table
-
-```php
-$dataTable->renderDataTable($_GET['page'] ?? 1);
-```
-
-## 🧼 Handling Form Submissions
-
-```php
-    $dataTable->handleRequest($_POST ?? []);
-```
-
-### ✅ Example a Simple Workflow Without Joins
-
-Columns to add and Columns to Edit support using both associative and indexed array
-
-```php
-
-$dataDisplay = DataDisplay::create($entityManager, User::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name"])
-    ->columnToBeAdded([
-     "name"
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ]);
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-
-```
-
-### ✅ Example a Simple Workflow With Add Permission
-
-```php
-$dataDisplay = DataDisplay::create($entityManager, User::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name"])
-    ->columnToBeAdded([
-     "name"
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setAddPermission(true)
-    ->setDataTableButtons([
-        'copy' => true,
-        'csv' => true,
-        'excel' => ['title' => 'Excel Export'],
-        'pdf' => [
-            'title' => 'PDF Export',
-            'orientation' => 'landscape',
-            'pageSize' => 'A4',
-        ],
-        'print' => ['title' => 'Printable View'],
-        'colvis' => ['text' => 'Toggle Columns'],
-    ]);
-
-```
-
-### ✅ Example a Simple Workflow With Datatable Buttons
-
-```php
-$dataDisplay = DataDisplay::create($entityManager, User::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name"])
-    ->columnToBeAdded([
-     "name"
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setDataTableButtons([
-        'copy' => true,
-        'csv' => true,
-        'excel' => ['title' => 'Excel Export'],
-        'pdf' => [
-            'title' => 'PDF Export',
-            'orientation' => 'landscape',
-            'pageSize' => 'A4',
-        ],
-        'print' => ['title' => 'Printable View'],
-        'colvis' => ['text' => 'Toggle Columns'],
-    ]);
-```
-
-### ✅ Example a Simple Workflow With Custom Add and Edit Form
-
-```php
-$dataDisplay = DataDisplay::create($entityManager, User::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name"])
-    ->columnToBeAdded([
-     "name"
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setAddPermission(true)
-    ->setCustomAddFormRenderer(function () {
-        echo '<div class="mb-3"><label>Custom Field</label><input name="name" class="form-control" /></div>';
-    })
-    ->setCustomEditFormRenderer(function () {
-        echo '<div class="mb-3"><label>Custom Field</label><input id="name" name="name" class="form-control" /></div>';
-    })
-    ->setDataTableButtons([
-        'copy' => true,
-        'csv' => true,
-        'excel' => ['title' => 'Excel Export'],
-        'pdf' => [
-            'title' => 'PDF Export',
-            'orientation' => 'landscape',
-            'pageSize' => 'A4',
-        ],
-        'print' => ['title' => 'Printable View'],
-        'colvis' => ['text' => 'Toggle Columns'],
-    ]);
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Joins and Search Functionality
-
-```php
-$categories = Category::getAllCategories($entityManager) ?? [];
-
-$dataDisplay = DataDisplay::create($entityManager, Product::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name", "e.price", "c.name AS category_name"])
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => "Price",
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->enablePagination(10, ["e.name", "e.id"])
-    ->searchable([
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "operator" => "=",
-            "table" => "e",
-            "column" => "category_id",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-
-    ->setAddButtonLabel("Create New Product")
-    ->setTableId("dataTable")
-    ->tablesToJoin([
-        [
-            "table" => "Category::class",
-            "alias" => "c",
-            "on" => "e.category_id = c.id",
-        ],
-    ]);
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Custom Add and Edit Form
-
-```php
-$categories = Category::getAllCategories($entityManager) ?? [];
-
-$dataDisplay = DataDisplay::create($entityManager, Product::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name", "e.price","e.category_id", "c.name AS category_name"])
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => "Price",
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category 1",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->valuesToRender([
-        "id",
-        "name",
-        "price",
-        "category_name"
-    ])
-    ->setCustomAddFormHeader("Add New Category")
-    ->setCustomEditFormHeader("Edit Category")
-    ->setCustomEditFormRenderer(function () use ($categories) {
-        echo '<div class="mb-3">
-            <label for="dataTable_editModalname">Product Name</label>
-            <input id="dataTable_editModalname" name="name" class="form-control" />
-          </div>';
-
-        echo '<div class="mb-3">
-            <label for="dataTable_editModalprice">Price ($)</label>
-            <input id="dataTable_editModalprice" name="price"  class="form-control" />
-          </div>';
-
-        echo '<div class="mb-3">
-            <label for="dataTable_editModalcategory_id">Category</label>
-            <select id="dataTable_editModalcategory_id" name="category_id" class="form-control">
-                <option value="">-- Select Category --</option>';
-        foreach ($categories as $cat) {
-            echo '<option value="' . htmlspecialchars($cat['id']) . '">' . htmlspecialchars($cat['name']) . '</option>';
-        }
-        echo '  </select>
-          </div>';
-    })
-
-    ->setEditButtonConditionCallback(function ($row) {
-        return $row['price'] > 100;
-    })
-
-    ->searchable([
-        "category" => [
-            "type" => "select",
-            "label" => "Category",
-            "operator" => "=",
-            "table" => "e",
-            "column" => "category_id",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-
-    ->setAddButtonLabel("Create New Product")
-    ->setTableId("dataTable")
-    ->tablesToJoin([
-        [
-            "table" => Category::class,
-            "alias" => "c",
-            "on" => "e.category_id = c.id",
-        ],
-    ])
-    ->setDataTableButtons([
-        'copy' => true,
-        'csv' => ['title' => 'Exported CSV'],
-        'excel' => ['title' => 'Excel Export'],
-        'pdf' => [
-            'title' => 'PDF Export',
-            'orientation' => 'landscape',
-            'pageSize' => 'A4',
-        ],
-        'print' => ['title' => 'Printable View'],
-        'colvis' => ['text' => 'Toggle Columns'],
-    ]);
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Data Transformation,Joins and Custom Columns
-
-```php
-$categories = Category::getAllCategories($entityManager) ?? [];
-
-$dataDisplay = DataDisplay::create($entityManager, Product::class);
-
-$dataDisplay
-    ->valuesToSelect(["e.id", "e.name", "e.price","e.category_id", "c.name AS category_name"])
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => "Price",
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category 1",
-            "options" => $categories,
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->valuesToRender([
-        "id",
-        "name",
-        "price",
-        "category_name"
-    ])
-    ->setRowDataTransformer(function($row) {
-        if (!empty($row['id'])) {
-            $row['name'] = strtoupper($row['name']);
-            $row['role'] = strtoupper($row['name']);
-        }
-
-        if($row['price']>600){
-            $row['active'] =true;
-        }
-        $row['total_price'] = $row['price'] +1;
+$table
+    ->setRowDataTransformer(function ($row) {
+        $row['total'] = $row['price'] * $row['quantity'];
         return $row;
     })
-    ->addColumnAfterActions('Status Icon', fn($row) => $row['active'] ? '🟢' : '🔴')
-    ->addColumnBeforeActions('Role', fn($row) => "<b>{$row['role']}</b>", raw: true)
+    ->addColumnBeforeActions('Stock', fn ($row) => $row['stock'] > 0 ? 'In stock' : 'Out')
     ->addColumnAfterActions(
-        'Secret Info',
-        fn($row) => '🔒 Secret!',
-        raw: true,
-        visibleWhen: fn($row) => true
-    )
-    ->addColumnAfterActions(
-        'Secret',
-        fn($row) => '🔒 Secret!',
-        raw: true,
-        visibleWhen: fn($row) => $row['price'] > 1 && $row['name']==='RRR'
-    )
-    ->tablesToJoin([
-        [
-            "table" => Category::class,
-            "alias" => "c",
-            "on" => "e.category_id = c.id",
-        ],
-    ]);
+        'Badge',
+        fn ($row) => '<span class="badge bg-warning">Low</span>',
+        raw: true,                                   // output HTML as-is
+        visibleWhen: fn ($row) => $row['stock'] < 5
+    );
 ```
 
-### ✅ Example a Simple Workflow With Classes For Data Fetching
+Column output goes through `htmlspecialchars` unless you pass `raw: true`.
+
+## Custom forms
+
+Swap the generated add, edit or view form for your own markup:
 
 ```php
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-   ->setClassFetchDataFunction("all")
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ;
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Report Mode
-
-```php
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-   ->setClassFetchDataFunction("all")
-    ->setMode(DataDisplayModes::REPORT)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin")
-    ;
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Dialog Size
-
-```php
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-   ->setClassFetchDataFunction("all")
-   ->setAddDialogSize(DialogSizes::LARGE)
-   ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin")
-    ;
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Action Buttons in Dropdown Mode
-
-```php 
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-    ->setClassFetchDataFunction("all")
-    ->setAddDialogSize(DialogSizes::LARGE)
-    ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => [],
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setActionsButtonMode(ActionsButtonMode::DROPDOWN)
-    ->valuesToRender(["id", "name"])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin");
-```
-
-### ✅ Example a Simple Workflow With View Source(Modal) and Action Button Modes(DropDown)
-
-```php 
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-    ->setClassFetchDataFunction("all")
-    ->setAddDialogSize(DialogSizes::LARGE)
-    ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => [],
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-    ->setActionsButtonMode(ActionsButtonMode::DROPDOWN)
-    ->setViewSource(ViewSource::MODAL)
-    ->setViewDialogSize(DialogSizes::LARGE)
-    ->setCustomViewFormHeader("Image")
-    ->setValuesToShowonModal([ "name" => [
-        "type" => "input",
-        "input_type" => "text",
-        "label" => "Name",
-    ],])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin");
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With View Source(Link) and Action Button Modes(Default)
-
-```php 
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-    ->setClassFetchDataFunction("all")
-    ->setAddDialogSize(DialogSizes::LARGE)
-    ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => [],
-            "value_field" => "id",
-            "label_field" => "name",
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-        ],
-    ])
-     ->setViewLink("/test=")
-    ->setViewDialogSize(DialogSizes::LARGE)
-    ->setCustomViewFormHeader("Image")
-    ->setValuesToShowonModal([ "name" => [
-        "type" => "input",
-        "input_type" => "text",
-        "label" => "Name",
-        "required" => true,
-    ],])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-            "required" => true,
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-            "required" => true,
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin");
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Delete Conditions
-
-```php 
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-    ->setClassFetchDataFunction("all")
-    ->setAddDialogSize(DialogSizes::LARGE)
-    ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-            "required" => true,
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-            "required" => true,
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => [],
-            "value_field" => "id",
-            "label_field" => "name",
-            "required" => true,
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-            "required" => true,
-        ],
-    ])
-    ->setViewLink("/test/")
-    ->setViewDialogSize(DialogSizes::LARGE)
-    ->setCustomViewFormHeader("Image")
-    ->setValuesToShowonModal([ "name" => [
-        "type" => "input",
-        "input_type" => "text",
-        "label" => "Name",
-    ],])
-
-     ->setDeleteButtonConditions([
-        'conditions' => [
-            ['field' => 'name', 'operator' => '=', 'value' => 'Books'],
-        ],
-    ])
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-            "required" => true,
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-            "required" => true,
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin");
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
-```
-
-### ✅ Example a Simple Workflow With Delete Callback
-
-```php
-$dataDisplay = DataDisplay::create(null, Category::class,DataSourceType::CLASSES);
-
-$dataDisplay
-    ->setClassFetchDataFunction("all")
-    ->setAddDialogSize(DialogSizes::LARGE)
-    ->setEditDialogSize(DialogSizes::LARGE)
-    ->columnToBeAdded([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-            "required" => true,
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-            "required" => true,
-        ],
-        "category_id" => [
-            "type" => "select",
-            "label" => "Category",
-            "options" => [],
-            "value_field" => "id",
-            "label_field" => "name",
-            "required" => true,
-        ],
-    ])
-    ->columnsToBeEdited([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Name",
-            "required" => true,
-        ],
-    ])
-
-    ->setViewLink("/test/")
-    ->setViewDialogSize(DialogSizes::LARGE)
-    ->setCustomViewFormHeader("Image")
-    ->setValuesToShowonModal([ "name" => [
-        "type" => "input",
-        "input_type" => "text",
-        "label" => "Name",
-    ],])
-
-    ->setDeleteButtonConditionCallback(function ($row) {
-        return $row["name"] !== 'Books';
+$table
+    ->setCustomAddFormHeader('Add product')
+    ->setCustomAddFormRenderer(function () {
+        echo '<input name="name" class="form-control">';
     })
-    ->valuesToRender(["id", "name"])
-    ->searchable([
-        "name" => [
-            "type" => "input",
-            "input_type" => "text",
-            "label" => "Product Name",
-        ],
-        "price" => [
-            "type" => "input",
-            "input_type" => "number",
-            "label" => 'Price ($)',
-        ],
-    ])
-    ->setCustomAddAction("/test")
-    ->setCustomEditAction("/admin");
-
-$dataDisplay->handleRequest($_POST ?? []);
-$dataDisplay->renderDataTable();
+    ->setCustomEditFormRenderer(function () {
+        // ids must be <tableId>_editModal<column> so the row values get filled in
+        echo '<input id="dataTable_editModalname" name="name" class="form-control">';
+    });
 ```
+
+To send a form to your own endpoint instead of `handleRequest()`, use `setCustomAddAction('/products')` or `setCustomEditAction('/products/update')`. To keep posting to the same page but mark the request, `setAddAction()`, `setEditAction()` and `setDeleteAction()` add a hidden `action` field with the value you give.
+
+Modal sizes come from `App\Types\DialogSizes` (`SMALL`, `LARGE`, `XLARGE`, `FULLSCREEN`):
+
+```php
+$table->setAddDialogSize(DialogSizes::LARGE)->setEditDialogSize(DialogSizes::LARGE);
+```
+
+## Excel import
+
+Adds an import button and a downloadable template made from the column list:
+
+```php
+$table
+    ->setImportColumns([
+        ['name' => 'Name',  'type' => 'string',  'required' => true],
+        ['name' => 'Email', 'type' => 'string',  'required' => true],
+        ['name' => 'Age',   'type' => 'integer', 'required' => false],
+    ])
+    ->setImportTemplateName('staff.xlsx')         // optional
+    ->setImportDownloadLabel('Download template') // optional
+    ->setImportAction('ImportStaff');             // or setCustomImportAction('/staff/import')
+```
+
+## Bootstrap and SweetAlert versions
+
+```php
+use App\Types\BootStrap;
+use App\Types\SweetAlert;
+
+$table->setBootStrapVersion(BootStrap::V3)->setSweetAlertVersion(SweetAlert::V1);
+```
+
+The defaults are Bootstrap 5 and SweetAlert 2. Change the delete confirmation text with `setDeleteTitle()` and `setDeleteMessage()`.
+
+## License
+
+MIT
